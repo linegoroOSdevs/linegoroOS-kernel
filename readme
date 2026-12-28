@@ -1,0 +1,113 @@
+# Linegoro OS
+
+Linegoro OS is an experimental hobby operating-system kernel written in freestanding C for 64-bit x86. It boots with the Limine bootloader and is currently focused on framebuffer output, hardware checks, and a small interactive shell.
+
+This is an early kernel project, not yet a complete general-purpose operating system. It does not currently include a filesystem, user mode, multitasking, or networking.
+
+## Current features
+
+- Boots as an x86-64 kernel through Limine.
+- Requests a framebuffer and memory map from Limine.
+- Draws a black-screen boot display with a bitmap logo and status text.
+- Prints boot and diagnostic messages to the framebuffer and COM1 serial port.
+- Reports CPU vendor/model information using `CPUID`.
+- Summarizes usable and reserved memory from the Limine memory map.
+- Checks the Limine base revision and that the BSS starts zeroed.
+- Reads basic characters from a polled PS/2 keyboard.
+- Provides a simple command shell with serial input support.
+- Builds a bootable ISO for BIOS and UEFI boot paths.
+
+## Requirements
+
+The Makefile uses a Unix-like shell and utilities. On Linux, install the equivalents of:
+
+- GNU Make
+- GCC or Clang
+- GNU `ld` or LLVM `ld.lld`
+- Git
+- `xorriso`
+- QEMU (`qemu-system-x86_64`) to run the ISO
+
+On Windows, use an environment that provides GNU Make and the required Unix-like build utilities, such as MSYS2. The Makefile's `run` target expects `qemu-system-x86_64.exe`.
+
+The `iso` target builds Limine from the `v9.x-binary` branch if the required Limine BIOS file is not already present. A network connection is needed for that initial download.
+
+## Build and run
+
+From the project directory:
+
+```sh
+make
+```
+
+This builds the kernel and creates `linegoro-os.iso`. To launch it in QEMU:
+
+```sh
+make run
+```
+
+The QEMU target gives the virtual machine 256 MiB of RAM, opens a graphical display, and connects the serial port to the terminal. To build the ISO without launching QEMU:
+
+```sh
+make iso
+```
+
+To remove generated build files and the ISO:
+
+```sh
+make clean
+```
+
+## Shell
+
+The kernel prints `yeety>` when it is ready for commands. Commands are case-insensitive:
+
+| Command | Action |
+| --- | --- |
+| `help` | Lists available commands. |
+| `clear` | Clears the framebuffer and displays the shell label again. |
+| `info` | Prints a short kernel identification line. |
+| `halt` | Stops the shell and halts the CPU. |
+
+Input can come from the PS/2 keyboard or the serial terminal. In QEMU, the serial terminal is available in the same terminal that started `make run`. The keyboard driver is polled and currently supports basic Set 1 scancodes; advanced keyboard features and reliable support across all virtual machines are not implemented.
+
+## Boot logo
+
+The logo image is `kernel/logo/logo2.bmp`. The ISO recipe copies it to `boot/logo2.bmp`, and `limine.conf` declares it as a module for the kernel. The kernel reads that module and draws the BMP into the framebuffer during startup.
+
+If you change the logo or boot configuration, rebuild the ISO with `make iso` before running it.
+
+## Project layout
+
+```text
+.
+|-- driver/
+|   `-- inout/keybord.c       Polled PS/2 keyboard driver
+|-- inc/
+|   |-- keybord.h             Keyboard driver interface
+|   `-- yeety_init.h          Boot information and console interfaces
+|-- kernel/
+|   |-- kernel.c              Kernel entry, framebuffer, logo, and shell
+|   |-- yeety_init.c          CPU, memory, and keyboard checks
+|   `-- logo/logo2.bmp        Boot logo source image
+|-- limine/                   Limine bootloader files
+|-- limine.conf               Limine boot entry and logo module
+|-- linker.ld                 Kernel linker layout
+|-- Makefile                  Build, ISO, run, and clean targets
+`-- linegoro-os.iso           Generated bootable image
+```
+
+The `build/` directory contains generated object files, the linked kernel, and the staged ISO contents.
+
+## Current limitations
+
+- The kernel is single-threaded and has no interrupt descriptor table or scheduler.
+- Keyboard input is polled; the driver is minimal and may not work in every emulator or on physical hardware.
+- The shell has a fixed-size input buffer and only the commands listed above.
+- Framebuffer drawing currently supports 24-bit and 32-bit RGB framebuffers.
+- The boot logo renderer expects a compatible 24-bit or 32-bit BMP image.
+- There is no filesystem, process/user mode, networking, or persistent storage support yet.
+
+## License
+
+The project includes a GNU General Public License, version 3. See `LICENSE` for its terms. Limine is a separate project and retains its own license.
