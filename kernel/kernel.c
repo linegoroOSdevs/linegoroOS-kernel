@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tino
 
+//fuck boot.asm i use limine and i dont need to write a bootloader for my kernel. so fuck you boot.asm
+//and your yee yee ahh ass code syntax
 #include <stdint.h>
 #include "keybord.h"
+#include "panic.h"
 #include "yeety_init.h"
 
 #define COM1 0x3F8
@@ -488,6 +491,213 @@ void yeety_framebuffer_clear(void) {
     console_y += 24;
     console_x = 48;
 }
+// tui test: Norton Commander 
+
+static void tui_draw_frame(unsigned int pane, unsigned int selected,
+                           const char* status) {
+    if (console_framebuffer == 0) {
+        return; // No framebuffer = no cyan flex today
+    }
+
+    // Classic DOS blue + blinding cyan, because eye strain builds character
+    uint32_t background    = make_color(console_framebuffer, 0, 64, 138);
+    uint32_t panel         = make_color(console_framebuffer, 0, 78, 160);
+    uint32_t header_bg     = make_color(console_framebuffer, 0, 210, 210);
+    uint32_t border        = make_color(console_framebuffer, 140, 215, 255);
+    uint32_t text          = make_color(console_framebuffer, 240, 246, 255);
+    uint32_t header_text   = make_color(console_framebuffer, 0, 20, 40);
+    uint32_t selected_bg   = make_color(console_framebuffer, 0, 210, 210);
+    uint32_t selected_fg   = make_color(console_framebuffer, 0, 20, 40);
+    uint32_t yellow        = make_color(console_framebuffer, 255, 220, 80);
+
+    uint64_t width  = console_framebuffer->width;
+    uint64_t height = console_framebuffer->height;
+    fill_rect(console_framebuffer, 0, 0, width, height, background);
+
+    // Hardcoded 780x480 fortress of solitude
+    const uint64_t box_w = 780;
+    const uint64_t box_h = 480;
+    uint64_t left = width  > box_w + 40 ? (width  - box_w) / 2 : 12;
+    uint64_t top  = height > box_h + 40 ? (height - box_h) / 2 : 12;
+    if (left + box_w > width)  left = width  > box_w ? width  - box_w : 0;
+    if (top  + box_h > height) top  = height > box_h ? height - box_h : 0;
+
+    // Outer frame (2px border, zero drop shadows—living on the flat edge)
+    fill_rect(console_framebuffer, left, top, box_w, box_h, panel);
+    fill_rect(console_framebuffer, left, top, box_w, 2, border);
+    fill_rect(console_framebuffer, left, top + box_h - 2, box_w, 2, border);
+    fill_rect(console_framebuffer, left, top, 2, box_h, border);
+    fill_rect(console_framebuffer, left + box_w - 2, top, 2, box_h, border);
+
+    // Header bar (claims F10 exits; F10 is currently in witness protection)
+    fill_rect(console_framebuffer, left + 2, top + 2, box_w - 4, 24, header_bg);
+    draw_text(console_framebuffer, left + 14, top + 10,
+              "LINEGORO OS TUI", header_text);
+    draw_text(console_framebuffer, left + box_w - 110, top + 10,
+              "F10 EXIT", header_text);
+
+    uint64_t pane_y      = top + 36;
+    uint64_t pane_height = 330;
+    uint64_t pane_width  = 374;
+    uint64_t divider_x   = left + 389;
+    uint64_t right_x     = left + 398;
+
+    // Pane top rules + center divider
+    fill_rect(console_framebuffer, left + 6, pane_y, pane_width, 2, border);
+    fill_rect(console_framebuffer, right_x, pane_y, pane_width - 4, 2, border);
+    fill_rect(console_framebuffer, divider_x, pane_y, 2, pane_height, border);
+
+    draw_text(console_framebuffer, left + 18, pane_y + 12,
+              "NAME", pane == 0 ? yellow : text);
+    draw_text(console_framebuffer, left + 220, pane_y + 12,
+              "TYPE", pane == 0 ? yellow : text);
+
+    const char* left_items[] = {
+        "../", "kernel.elf", "linegoro-os.iso",
+        "limine.conf", "readme", "build/"
+    };
+    const char* left_types[] = {
+        "DIR", "ELF", "ISO", "CONF", "TEXT", "DIR"
+    };
+    for (unsigned int i = 0; i < 6; i++) {
+        uint64_t item_y = pane_y + 38 + i * 42;
+        uint32_t fg = text;
+        if (pane == 0 && i == selected) {
+            fill_rect(console_framebuffer, left + 10, item_y - 5,
+                      pane_width - 10, 30, selected_bg);
+            fg = selected_fg;
+        }
+        draw_text(console_framebuffer, left + 18, item_y, left_items[i], fg);
+        draw_text(console_framebuffer, left + 220, item_y, left_types[i], fg);
+    }
+
+    draw_text(console_framebuffer, right_x + 18, pane_y + 12,
+              "SYSTEM", pane == 1 ? yellow : text);
+    const char* right_items[] = {
+        "CPU: X86-64",
+        "BOOT: LIMINE",
+        "VIDEO: FRAMEBUFFER",
+        "INPUT: PS/2",
+        "SERIAL: COM1",
+        "DISPLAY TEST"
+    };
+    for (unsigned int i = 0; i < 6; i++) {
+        uint64_t item_y = pane_y + 38 + i * 42;
+        uint32_t fg = text;
+        if (pane == 1 && i == selected) {
+            fill_rect(console_framebuffer, right_x + 8, item_y - 5,
+                      pane_width - 16, 30, selected_bg);
+            fg = selected_fg;
+        }
+        draw_text(console_framebuffer, right_x + 18, item_y, right_items[i], fg);
+    }
+
+    // Status bar
+    fill_rect(console_framebuffer, left + 6, top + 378, box_w - 12, 2, border);
+    draw_text(console_framebuffer, left + 18, top + 392, "STATUS:", yellow);
+    draw_text(console_framebuffer, left + 96, top + 392, status, text);
+
+    // Function-key footer (finally evicted the duplicate 10 EXIT)
+    const char* keys[] = {
+        "1 HELP", "2 MENU", "3 VIEW", "4 EDIT", "5 COPY", "6 RENAME", "9 SHELL"
+    };
+    const uint64_t key_offsets[] = { 16, 120, 224, 328, 432, 536, 668 };
+    fill_rect(console_framebuffer, left + 6, top + 430, box_w - 12, 40, header_bg);
+    for (unsigned int i = 0; i < 7; i++) {
+        draw_text(console_framebuffer, left + key_offsets[i], top + 443,
+                  keys[i], header_text);
+    }
+
+    console_x = left + 32;
+    console_y = top + 420;
+}
+
+static void tui_run(void) {
+    unsigned int pane = 0;
+    unsigned int selected = 0;
+    const char* status = "TUI READY";
+
+    serial_write("\r\nStarting tuiTEST interface. Press ESC to exit.\r\n");
+    tui_draw_frame(pane, selected, status);
+
+    for (;;) {
+        char character = 0;
+        // Polling serial + PS/2 until the CPU gets dizzy
+        if (!serial_try_read_char(&character) &&
+            !keybord_try_read_char(&character)) {
+            __asm__ volatile("pause");
+            continue;
+        }
+
+        if (character == 27) {
+            serial_write("\r\nReturning to shell.\r\n");
+            yeety_framebuffer_clear();
+            return;
+        }
+
+        if (character == 'w' || character == 'W' || character == (char)0x11) {
+            selected = selected == 0 ? 5 : selected - 1;
+        } else if (character == 's' || character == 'S' || character == (char)0x12) {
+            selected = (selected + 1) % 6;
+        } else if (character == '\t') {
+            pane = pane == 0 ? 1 : 0;
+            selected = 0;
+        } else if (character == (char)0x13) {
+            pane = 0;
+            selected = 0;
+        } else if (character == (char)0x14) {
+            pane = 1;
+            selected = 0;
+        } else if (character >= '1' && character <= '6') {
+            selected = (unsigned int)(character - '1');
+        } else if (character == '\n' || character == '\r') {
+            if (pane == 0) {
+                const char* left_status[] = {
+                    "DIRECTORY: /",
+                    "FILE: KERNEL.ELF",
+                    "FILE: LINEGORO-OS.ISO",
+                    "FILE: LIMINE.CONF",
+                    "FILE: README",
+                    "DIRECTORY: BUILD"
+                };
+                status = left_status[selected];
+            } else if (selected == 5) {
+                if (console_framebuffer != 0) {
+                    // Instant 1990s TV color-bar jumpscare with a yellow sticker in the middle
+                    uint64_t w = console_framebuffer->width;
+                    uint64_t h = console_framebuffer->height;
+                    fill_rect(console_framebuffer, 0, 0, w / 3, h,
+                              make_color(console_framebuffer, 255, 70, 70));
+                    fill_rect(console_framebuffer, w / 3, 0, w / 3, h,
+                              make_color(console_framebuffer, 70, 255, 140));
+                    fill_rect(console_framebuffer, (w * 2) / 3, 0,
+                              w - (w * 2) / 3, h,
+                              make_color(console_framebuffer, 70, 150, 255));
+                    fill_rect(console_framebuffer, w / 2 - 40, h / 2 - 40,
+                              80, 80,
+                              make_color(console_framebuffer, 255, 210, 70));
+                }
+                status = "FRAMEBUFFER TEST: RGB BANDS (ANY KEY TO REDRAW)";
+                tui_draw_frame(pane, selected, status);
+                char dummy = 0;
+                while (!serial_try_read_char(&dummy) &&
+                       !keybord_try_read_char(&dummy)) {
+                    __asm__ volatile("pause");
+                }
+            } else {
+                const char* right_status[] = {
+                    "CPU: X86-64 KERNEL",
+                    "BOOT: LIMINE 64-BIT",
+                    "VIDEO: 24-BIT OR 32-BIT FRAMEBUFFER",
+                    "INPUT: POLLED PS/2 KEYBOARD",
+                    "SERIAL: COM1 115200"
+                };
+                status = right_status[selected];
+            }
+        }
+        tui_draw_frame(pane, selected, status);
+    }
+}
 
 static void shell_write(const char* text) {
     serial_write(text);
@@ -509,17 +719,69 @@ static int shell_command_is(const char* command, const char* expected) {
     return *command == '\0' && *expected == '\0';
 }
 
+void kernel_panic_get_info(struct kernel_panic_info* info) {
+    if (info == 0) {
+        return;
+    }
+
+    info->limine_revision_ok = limine_base_revision[2] == 0;
+    info->bss_zero = secret_counter == 0;
+    info->framebuffer_available = console_framebuffer != 0;
+    info->memory_map_available =
+        limine_memmap_request.response != 0 &&
+        limine_memmap_request.response->entries != 0;
+}
+
+void kernel_panic_serial_write(const char* text) {
+    serial_write(text);
+}
+
+void kernel_panic_screen_clear(uint8_t red, uint8_t green, uint8_t blue) {
+    if (console_framebuffer == 0) {
+        return;
+    }
+
+    fill_rect(console_framebuffer, 0, 0, console_framebuffer->width,
+              console_framebuffer->height,
+              make_color(console_framebuffer, red, green, blue));
+}
+
+void kernel_panic_screen_fill(uint64_t x, uint64_t y, uint64_t width,
+                              uint64_t height, uint8_t red, uint8_t green,
+                              uint8_t blue) {
+    if (console_framebuffer == 0) {
+        return;
+    }
+
+    fill_rect(console_framebuffer, x, y, width, height,
+              make_color(console_framebuffer, red, green, blue));
+}
+
+void kernel_panic_screen_text(uint64_t x, uint64_t y, const char* text,
+                              uint8_t red, uint8_t green, uint8_t blue) {
+    if (console_framebuffer == 0 || text == 0) {
+        return;
+    }
+
+    draw_text(console_framebuffer, x, y, text,
+              make_color(console_framebuffer, red, green, blue));
+}
+
 static void shell_execute(const char* command) {
     if (command[0] == '\0') {
         return;
     }
     if (shell_command_is(command, "HELP")) {
-        shell_write("Commands: help clear info halt\r\n");
+        shell_write("Commands: help clear info tuitest panic halt\r\n");
     } else if (shell_command_is(command, "CLEAR")) {
         yeety_framebuffer_clear();
         shell_write("Screen cleared.\r\n");
     } else if (shell_command_is(command, "INFO")) {
         shell_write("Linegoro OS 64-bit kernel\r\n");
+    } else if (shell_command_is(command, "TUITEST")) {
+        tui_run();
+    } else if (shell_command_is(command, "PANIC")) {
+        kernel_panic("MANUAL PANIC TEST");
     } else if (shell_command_is(command, "HALT")) {
         shell_write("Halting CPU.\r\n");
     } else {
@@ -535,7 +797,7 @@ static void shell_run(void) {
         shell_write("PS/2 keyboard unavailable. Serial input is still active.\r\n");
     }
     shell_write("\r\nType help for commands.\r\n");
-    shell_write("yeety> ");
+    shell_write("linegoro(predev)# ");
 
     for (;;) {
         char character = 0;

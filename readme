@@ -67,6 +67,8 @@ The kernel prints `yeety>` when it is ready for commands. Commands are case-inse
 | `help` | Lists available commands. |
 | `clear` | Clears the framebuffer and displays the shell label again. |
 | `info` | Prints a short kernel identification line. |
+| `tuiTEST` | Opens the Midnight Commander-style dual-pane framebuffer TUI. Use arrow keys or W/S to navigate, Left/Right to change panes, Enter to select, and Esc to exit. |
+| `panic` | Triggers a test kernel panic, showing diagnostics on the framebuffer and COM1, then halting the CPU. Reboot to continue. |
 | `halt` | Stops the shell and halts the CPU. |
 
 Input can come from the PS/2 keyboard or the serial terminal. In QEMU, the serial terminal is available in the same terminal that started `make run`. The keyboard driver is polled and currently supports basic Set 1 scancodes; advanced keyboard features and reliable support across all virtual machines are not implemented.

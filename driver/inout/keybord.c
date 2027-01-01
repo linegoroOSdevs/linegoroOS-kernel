@@ -15,6 +15,7 @@
 #define PS2_TIMEOUT     100000U
 
 static uint8_t g_shift_held = 0;
+static uint8_t g_extended_scancode = 0;
 
 static void outb(uint16_t port, uint8_t value) {
     __asm__ volatile("outb %0, %1" : : "a"(value), "Nd"(port));
@@ -72,6 +73,7 @@ static const char scancode_upper[128] = {
 
 int keybord_init(void) {
     g_shift_held = 0;
+    g_extended_scancode = 0;
 
     if (!keybord_controller_present() ||
         !ps2_wait_input_empty()) {
@@ -146,6 +148,32 @@ int keybord_try_read_char(char* out_char) {
     }
 
     uint8_t sc = inb(PS2_DATA_PORT);
+
+    if (sc == 0xE0) {
+        g_extended_scancode = 1;
+        return 0;
+    }
+
+    if (g_extended_scancode) {
+        g_extended_scancode = 0;
+        if ((sc & 0x80) == 0) {
+            char ch = 0;
+            if (sc == 0x48) {
+                ch = (char)0x11;
+            } else if (sc == 0x50) {
+                ch = (char)0x12;
+            } else if (sc == 0x4B) {
+                ch = (char)0x13;
+            } else if (sc == 0x4D) {
+                ch = (char)0x14;
+            }
+            if (ch != 0 && out_char != 0) {
+                *out_char = ch;
+                return 1;
+            }
+        }
+        return 0;
+    }
 
     // Shift press / release tracking
     if (sc == 0x2A || sc == 0x36) {
